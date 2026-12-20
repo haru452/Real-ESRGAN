@@ -157,3 +157,94 @@ python scripts/evaluate_checkpoints_mask.py --detector filter --meta D:/lroc/met
 - 急な斜面では、斜面全体の明暗が凹凸の信号と混ざります。
 - クレーターの半径は、3〜40 m のうち一番強く反応したスケールの値です。正確な直径ではありません。
 - 本物の LROC 画像では、まだ検証していません。
+
+---
+
+# 重みの変換（`convert_x4_to_x2.py`）
+
+公式の `RealESRNet_x4plus.pth`（x4 の Real-ESRNet）を、x2 用の RRDBNet（`scale: 2`）の初期重みに変換します。
+x2 の Real-ESRNet は公式に配布されていません。Real-ESRGAN の x2 重みから始めると GAN の癖が残るので、これで代わりにします。
+使い方は 2 通りです。サーバーで、`experiments/pretrained_models/RealESRNet_x4plus.pth` を置いてから実行します。
+
+## 1. 形の確認（`--check_only`。保存しない）
+
+x4 と x2 で、形が違うキーが `conv_first.weight` だけかを調べます。
+
+```bash
+python scripts/convert_x4_to_x2.py --check_only
+```
+
+| 出力 | 意味 |
+|---|---|
+| `形が違うキー: 1 個` と `conv_first.weight: x4 (64, 3, 3, 3) -> x2 (64, 12, 3, 3)` | 想定どおり。このまま変換に進める |
+| `-> 形が違うのは conv_first.weight だけです` | 確認 OK |
+| `形が違う層が conv_first.weight だけではありません。変換せずに止めます` | 想定外。内容を確認してから進める（変換は始まらない） |
+
+x2 の形は、basicsr が入っていれば `RRDBNet(scale=2)` から、無ければ `--x2_ref`（既定 `RealESRGAN_x2plus.pth`）から取ります。
+
+## 2. 変換
+
+```bash
+python scripts/convert_x4_to_x2.py
+```
+
+- `conv_first.weight`: x4 の入力チャンネル `c` の重みを、x2 の入力チャンネル `c*4+0〜3` に 4 つ複製して 4 で割ります（pixel_unshuffle の順）。
+- ほかの層（`conv_first.bias` を含む）: そのままコピーします。
+- 保存先は `experiments/pretrained_models/RealESRNet_x2plus_from_x4.pth` で、`params_ema` と `params` の両方に入ります。
+
+| 引数 | 既定 | 中身 |
+|---|---|---|
+| `--x4` | `experiments/pretrained_models/RealESRNet_x4plus.pth` | 変換元 |
+| `--x2_ref` | `experiments/pretrained_models/RealESRGAN_x2plus.pth` | 形の比較用（basicsr が無いときだけ使う） |
+| `--output` | `experiments/pretrained_models/RealESRNet_x2plus_from_x4.pth` | 変換後の保存先 |
+| `--check_only` | なし | 付けると形の確認だけして保存しない |
+
+## 3. 変換後の確認と学習
+
+```bash
+# 変換した重みで推論して、真っ黒やノイズだらけでないか見る（画質は気にしない）
+python inference_realesrgan.py -n RealESRGAN_x2plus -i ./inputs --outscale 2 \
+  --model_path experiments/pretrained_models/RealESRNet_x2plus_from_x4.pth \
+  --output ./result/check_x4_to_x2
+
+# 学習（L1 だけ・mild 劣化）。yml の pretrain_network_g は上の変換後の重みに向けてある
+python realesrgan/train.py -opt options/finetune_realesrnet_x2plus_mild.yml
+```
+
+学習の背景と注意は、トップの `README.md` の「Real-ESRNet 版」を見てください。
+
+---
+
+# 検証 PSNR の推移を並べて比べる（`plot_val_psnr.py`）
+
+複数の実験の検証 PSNR を、1 枚のグラフに重ねます。例えば、Real-ESRGAN（GAN 版）と Real-ESRNet（L1 だけ）で、
+x4 から変換した初期重みの ESRNet が GAN 版に追いついたかを見ます。
+ログの読み方は `plot_training_log.py` と同じです（`experiments/<名前>/train_*.log` を読む）。
+
+## 使い方
+
+`--exp 凡例名 ログ（またはフォルダ）` を、比べる実験の数だけ（2 回以上）付けます。
+
+```bash
+python scripts/plot_val_psnr.py \
+  --exp "Real-ESRGAN (GAN)" experiments/finetune_RealESRGANx2plus_mild \
+  --exp "Real-ESRNet (L1)"  experiments/finetune_RealESRNetx2plus_mild \
+  --output result/val_psnr_compare.png
+```
+
+| 引数 | 既定 | 中身 |
+|---|---|---|
+| `--exp` | （必須。2 回以上） | `凡例名 ログのパス [続きのログ ...]`。パスはフォルダでもファイルでもよい |
+| `--output` | `result/val_psnr_compare.png` | グラフの保存先。CSV も同じ名前（`.csv`）で保存される |
+| `--metric` | `psnr` | 描く評価値 |
+| `--val_name` | 最初に見つかったもの | 検証データが複数あるとき、ログの `Validation <名前>` で選ぶ |
+| `--title` | `Validation PSNR` | グラフのタイトル |
+
+- **途中から再開してログが分かれているとき:** フォルダを渡せば、中の `train_*.log` を日時順に全部つなげます。ファイルで渡すときは古い順に並べます。同じ iter が重なったら、新しいログの値を使います。
+- **出力:** 横軸が iter、縦軸が PSNR のグラフ（最高値に ★）と CSV（iter と各実験の値）。標準出力に、各実験の最初・最後・最高の値が出ます。
+
+## 注意
+
+- **val の LR がそろっている実験だけを比べてください。** mild の学習は `dataset/val/lq_bicubic`（bicubic 縮小）を使います。強い劣化の学習（`finetune_RealESRGANx2plus1106` など）は `dataset/val/lq` なので、PSNR の意味が違い、並べても比べられません。
+- 学習中の PSNR は、「学習が進んだか」を見る目安です。bicubic は torch 版で、EDSR の学習中の val（cv2 版）とわずかに違います。モデル間の比較は評価ノートブックで行います。
+- 学習が途中でも、ある分だけで描きます。
