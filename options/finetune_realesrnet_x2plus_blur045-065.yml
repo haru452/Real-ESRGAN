@@ -91,15 +91,16 @@ datasets:
     dataset_enlarge_ratio: 1
     prefetch_mode: ~
 
-  val:
-    name: validation_bicubic
-    type: PairedImageDataset
+  # [blur045-065] 検証データは使わない (下の val ブロックの説明を参照)。
+#   val:
+#     name: validation_bicubic
+#     type: PairedImageDataset
     # val の LR は EDSR と同じ bicubic 縮小。次のコマンドで作る:
     #   python scripts/generate_val_lq.py --mode bicubic --scale 2 --gt dataset/val/gt --lq dataset/val/lq_bicubic
-    dataroot_gt: dataset/val/gt
-    dataroot_lq: dataset/val/lq_bicubic
-    io_backend:
-      type: disk
+#     dataroot_gt: dataset/val/gt
+#     dataroot_lq: dataset/val/lq_bicubic
+#     io_backend:
+#       type: disk
 
 # network structures
 network_g:
@@ -146,16 +147,18 @@ train:
     loss_weight: 1.0
     reduction: mean
 
+# [blur045-065] 検証 (val) は行わない。val はバイキュービック縮小で、mild 系の劣化で学習したモデルの良し悪しを測れず、枚数が多いと学習時間も長くなるため。
+# 重みの保存 (logger.save_checkpoint_freq) は変えていない。元の設定は下にコメントアウトして残してある。
 # validation settings
-val:
-  val_freq: !!float 5e3
-  save_img: False
+# val:
+#   val_freq: !!float 5e3
+#   save_img: False
 
-  metrics:
-    psnr: # metric name
-      type: calculate_psnr
-      crop_border: 2
-      test_y_channel: false
+#   metrics:
+#     psnr: # metric name
+#       type: calculate_psnr
+#       crop_border: 2
+#       test_y_channel: false
 
 # logging settings
 logger:

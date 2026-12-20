@@ -300,13 +300,13 @@ mild を元に、`blur_sigma` だけを変えています。ノイズ、カー�
 | Real-ESRNet（L1 だけ） | `options/finetune_realesrnet_x2plus_blur055.yml` | `options/finetune_realesrnet_x2plus_blur045-065.yml` |
 | HAT（`HAT/` リポジトリ） | `options/train/train_HAT-L_SRx2_finetune_realesrgan_blur055.yml` | `options/train/train_HAT-L_SRx2_finetune_realesrgan_blur045-065.yml` |
 
-### 学習コマンド（サーバーで。`blur045-065` の例。`blur055` にするときは名前の `blur045-065` を `blur055` に置き換える）
+### 学習コマンド（サーバーで。`blur045-065` の例）
 
 準備は mild と同じです（`meta_info_high6.txt` と `lq_bicubic` を作っておく。Real-ESRNet は初期重みの変換も先に済ませる）。
 
 ```bash
 # EDSR（Real-ESRGAN フォルダで）
-python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --val_hr_dir ./dataset/val/gt --val_max_images 400 --early_stop 0 --export_weights last --log_dir ./EDSR/edsr_logs_blur045-065 --output_path ./EDSR/edsr_scale2_blur045-065.onnx
+python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --early_stop 0 --export_weights last --output_path ./EDSR/edsr_scale2_blur045-065.onnx
 
 # Real-ESRGAN（GAN 版。Real-ESRGAN フォルダで）
 python realesrgan/train.py -opt options/finetune_realesrgan_x2plus_blur045-065.yml
@@ -318,9 +318,10 @@ python realesrgan/train.py -opt options/finetune_realesrnet_x2plus_blur045-065.y
 python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune_realesrgan_blur045-065.yml
 ```
 
-- EDSR のコマンドは、`EDSR/NOTES_edsr_degradation.md` の mild の学習と同じ引数で、`--deg_yml`、`--log_dir`、`--output_path` だけを変えたものです。
-- 結果は `experiments/<yml の name>/` に保存されます（EDSR は `--log_dir` と `--output_path`）。推論は、`--model_path`（EDSR は `--weight_path`）をその重みにするだけです。
-- 学習中の val は mild と同じ bicubic の LR です。PSNR は mild と並べられます（`scripts/plot_val_psnr.py`）。
+- **`blur045-065` は、学習中の検証（val）を行いません。** val は bicubic 縮小の LR で、mild 系の劣化で学習したモデルの良し悪しを測れず、枚数が多いと学習時間も長くなるためです。yml では `datasets` の val とトップレベルの `val:` をコメントアウトしてあります（戻すときはコメントを外す）。重みの保存（`save_checkpoint_freq`）は残してあります。そのため、学習中の PSNR のグラフはありません（`plot_val_psnr.py` は使えません）。
+- EDSR のコマンドは、`EDSR/NOTES_edsr_degradation.md` の mild の学習から、val の引数（`--val_hr_dir`、`--val_max_images`）と `--log_dir`（val のログ専用）を外し、`--deg_yml` と `--output_path` を変えたものです。ONNX には最後の重みが書き出され、途中の重みは `--save_every`（既定 10）ごとに `checkpoint_epoch<N>.pt` として実行したフォルダに保存されます。**mild の学習を同じフォルダで回していたら上書きされる**ので、先に別の場所へ移してください。
+- **`blur055` は val ありのままです**（yml は val を残してある）。EDSR は、mild と同じ `--val_hr_dir ./dataset/val/gt --val_max_images 400 --log_dir ./EDSR/edsr_logs_blur055` を付け、`--output_path` も `blur055` にします。val の LR は mild と同じ bicubic なので、PSNR は mild と並べられます（`scripts/plot_val_psnr.py`）。
+- 結果は `experiments/<yml の name>/` に保存されます。推論は、`--model_path`（EDSR は `--weight_path`）をその重みにするだけです。
 
 ---
 
