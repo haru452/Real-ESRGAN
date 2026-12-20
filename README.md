@@ -226,7 +226,14 @@ Real-ESRGAN が EDSR / HAT と違う結果になる原因が「GAN + perceptual 
 手順（サーバーで実行）:
 
 1. 上の手順 1・2（`meta_info_high6.txt` と `lq_bicubic` の作成）を済ませておく。mild の GAN 版を学習した後ならすでにある
-2. 初期重み `RealESRGAN_x2plus.pth` が `experiments/pretrained_models/` にあることを確認する（判別器の `_netD.pth` は使わない）。x2 の Real-ESRNet 公式重みは配布されていないので、GAN 版と同じ重みから始める
+2. 初期重みを作る。x2 の Real-ESRNet 公式重みは配布されていないので、公式の `RealESRNet_x4plus.pth`（`experiments/pretrained_models/` に置く）を x2 用に変換する。GAN の癖を持ち込まないための選択
+
+   ```bash
+   python scripts/convert_x4_to_x2.py --check_only   # 形が違うのが conv_first.weight だけか確認（保存しない）
+   python scripts/convert_x4_to_x2.py                # 変換して RealESRNet_x2plus_from_x4.pth を保存
+   ```
+
+   `conv_first` だけ入力が 3ch → 12ch（pixel_unshuffle）になるので、x4 の重みを 4 つ複製して 4 で割る。他の層はそのままコピー。形が違う層が `conv_first` 以外にもあると、スクリプトは止まる
 3. 学習する
 
    ```bash
@@ -241,7 +248,7 @@ Real-ESRGAN が EDSR / HAT と違う結果になる原因が「GAN + perceptual 
      --output ./result/RealESRNet_mild
    ```
 
-注意: 初期重みは GAN で学習済みのものなので、「GAN を足す前の状態」から学習したことにはなりません。考察では、この点を書いてください。
+注意: 初期重みは x4 の Real-ESRNet を変換したものなので、`conv_first` は元の x4 の重みと厳密には同じではありません（x2 に合わせた近似）。mild の GAN 版（x2plus 重みから開始）とは初期重みが違うので、考察ではこの点を書いてください。
 
 ---
 
