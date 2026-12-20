@@ -17,6 +17,9 @@ ONNX に書き出して推論するためのフォルダです。
 | `make_degraded_lr.py` | HR フォルダを Real-ESRGAN と同じ劣化で LR にして、別フォルダに保存する |
 | `realesrgan_degradation.py` | Real-ESRGAN の劣化処理の本体（上の 2 つから呼ばれる） |
 | `export_edsr_onnx.py` | 学習で保存された `.pt`（`checkpoint_epoch10.pt` など）を、学習せずに ONNX に書き出す |
+| `degradation_lunar_mild.yml` | 月面向けの弱い劣化の設定（`--deg_yml` に渡す）。ぼかし σ 1.0〜2.2 |
+| `degradation_lunar_blur055.yml` | mild のぼかしだけを σ 0.55（カメラの PSF）に固定した版 |
+| `degradation_lunar_blur045-065.yml` | mild のぼかしだけを σ 0.45〜0.65 にした版（0.55 を中心に幅を持たせた） |
 
 ## 実行の進め方
 
@@ -201,6 +204,16 @@ python EDSR/edsr_fine_tuning2.py \
 ```
 
 残り時間は「ここまでの 1 エポックあたりの平均（val の時間も含む）× 残りのエポック数」です。最初の数エポックは、準備の時間が混ざるのでずれやすく、進むほど正確になります。
+
+## ぼかしを弱めた劣化で学習する（`blur055` / `blur045-065`）
+
+`--deg_yml` を差し替えて、`--log_dir` と `--output_path` を別の名前にするだけです（mild の結果を上書きしないため）。
+
+```bash
+python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --val_hr_dir ./dataset/val/gt --val_max_images 400 --early_stop 0 --export_weights last --log_dir ./EDSR/edsr_logs_blur045-065 --output_path ./EDSR/edsr_scale2_blur045-065.onnx
+```
+
+`blur055` にするときは、名前の `blur045-065` を `blur055` に置き換えます。劣化の違いと理由は、リポジトリ直下の `README.md` の「ぼかしを弱めた劣化で学習し直す」にあります。
 
 ## val（過学習の確認）
 

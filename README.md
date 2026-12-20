@@ -9,6 +9,24 @@
 python Real-ESRGAN/inference_realesrgan.py -n RealESRGAN_x2plus -i ./inputs --outscale 2 --model_path ./Real-ESRGAN/experiments/finetune_RealESRGANx2plus1106/models/net_g_latest.pth --output ./result/RealESRGANx1106
 これで実行したら、他のモデルと比べ安い
 
+## どこに何があるか（フォルダごとの README の案内）
+
+このリポジトリは、本家 Real-ESRGAN に月面画像用のコードを足したものです。説明は場所ごとに分かれています。迷ったら次の表から探してください。
+
+| 知りたいこと | 見る場所 |
+|---|---|
+| 学習の流れ、Real-ESRGAN / Real-ESRNet の学習、mild・blur055・blur045-065 の劣化、グラフ、推論 | この `README.md` |
+| EDSR の学習・検証・ONNX への書き出し・推論、各スクリプトの役割 | `EDSR/README.md` |
+| EDSR の学習のこれまでの経緯・結果・次にやること | `EDSR/NOTES_edsr_degradation.md` |
+| 劣化画像（LR）をどう作っているか、Real-ESRGAN と EDSR の劣化の比較 | `EDSR/NOTES_realesrgan_degradation.md` |
+| 重みの比較（`compare_checkpoints.py`）、障害物検出と縁のシャープさの評価、x4 重みの x2 への変換（`convert_x4_to_x2.py`）、検証 PSNR のグラフ（`plot_val_psnr.py`） | `scripts/README.md` |
+| 本家のインストール・推論・モデル一覧 | `README_original.md`（中国語版は `README_CN.md`） |
+| 本家の学習方法・FAQ・モデル一覧など | `docs/`（`Training.md`、`FAQ.md`、`model_zoo.md` など） |
+| 学習設定 | `options/`（`*.yml`）。劣化だけの設定は `EDSR/degradation_lunar_*.yml` |
+| 公式の重みの置き場所 | `experiments/pretrained_models/`（学習用）、`weights/`（推論用）。どちらも中身は「ここに置く」という一言だけ |
+| AI に作業を頼むときのルール | `AGENTS.md` |
+| HAT の学習 | 別リポジトリ `HAT/` の `README.md`（EDSR・HAT と同じ劣化にそろえる設定もそちらの `options/train/`） |
+
 ---
 
 ## 本家からの変更点
@@ -253,6 +271,56 @@ Real-ESRGAN が EDSR / HAT と違う結果になる原因が「GAN + perceptual 
    ```
 
 注意: 初期重みは x4 の Real-ESRNet を変換したものなので、`conv_first` は元の x4 の重みと厳密には同じではありません（x2 に合わせた近似）。mild の GAN 版（x2plus 重みから開始）とは初期重みが違うので、考察ではこの点を書いてください。
+
+---
+
+## ぼかしを弱めた劣化で学習し直す（`blur055` / `blur045-065`）
+
+mild の劣化は、GT にガウスぼかし（σ 1.0〜2.2、HR の画素単位）をかけてから 1/2 に縮小します。
+LROC NAC のカメラ自体のぼけ（PSF）は、論文からの見積もりで σ 0.55 です。評価用の LR は GT を bicubic で縮小しただけでぼかしを足していないので、学習で足すぼけが大きすぎると、モデルがぼけを取りすぎて、クレーターが実際より新しく見えるおそれがあります。そこで、ぼかしだけを弱めた設定を用意しました。
+
+### 設定ファイル
+
+mild を元に、`blur_sigma` だけを変えています。ノイズ、カーネルの種類と確率・大きさ、2 段目のぼかしなし、初期重み、損失、学習回数は mild と同じです。
+
+| 名前 | `blur_sigma`（HR の画素） | ねらい |
+|---|---|---|
+| mild（元） | `[1.0, 2.2]` | 元画像の測定値（σ 1.3〜1.8）を少し広げた範囲 |
+| `blur055` | `[0.55, 0.55]`（basicsr を使うモデルは `[0.55, 0.5501]`） | カメラの PSF（σ 0.55）に固定 |
+| `blur045-065` | `[0.45, 0.65]` | 0.55 を中心に ±0.1 の幅を持たせた版（学習のしやすさのため） |
+
+- basicsr（Real-ESRGAN、Real-ESRNet、HAT）は `blur_sigma` の下限が上限より小さいことを要求します（`assert`）。そのため `blur055` は `[0.55, 0.5501]`（幅 0.0001）にしてあります。EDSR は自前のカーネル生成なので `[0.55, 0.55]` のまま動きます。
+- 異方性（aniso）カーネルは、縦と横の σ が別々に、どちらも `blur_sigma` の範囲から選ばれます。範囲を固定すれば、縦横とも固定されます。
+- 実験名と保存先は、モデルごとに別の名前にしてあります（mild、blur055、blur045-065 で重なりません）。
+
+| モデル | `blur055` | `blur045-065` |
+|---|---|---|
+| EDSR（劣化の設定） | `EDSR/degradation_lunar_blur055.yml` | `EDSR/degradation_lunar_blur045-065.yml` |
+| Real-ESRGAN（GAN 版） | `options/finetune_realesrgan_x2plus_blur055.yml` | `options/finetune_realesrgan_x2plus_blur045-065.yml` |
+| Real-ESRNet（L1 だけ） | `options/finetune_realesrnet_x2plus_blur055.yml` | `options/finetune_realesrnet_x2plus_blur045-065.yml` |
+| HAT（`HAT/` リポジトリ） | `options/train/train_HAT-L_SRx2_finetune_realesrgan_blur055.yml` | `options/train/train_HAT-L_SRx2_finetune_realesrgan_blur045-065.yml` |
+
+### 学習コマンド（サーバーで。`blur045-065` の例。`blur055` にするときは名前の `blur045-065` を `blur055` に置き換える）
+
+準備は mild と同じです（`meta_info_high6.txt` と `lq_bicubic` を作っておく。Real-ESRNet は初期重みの変換も先に済ませる）。
+
+```bash
+# EDSR（Real-ESRGAN フォルダで）
+python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --val_hr_dir ./dataset/val/gt --val_max_images 400 --early_stop 0 --export_weights last --log_dir ./EDSR/edsr_logs_blur045-065 --output_path ./EDSR/edsr_scale2_blur045-065.onnx
+
+# Real-ESRGAN（GAN 版。Real-ESRGAN フォルダで）
+python realesrgan/train.py -opt options/finetune_realesrgan_x2plus_blur045-065.yml
+
+# Real-ESRNet（Real-ESRGAN フォルダで）
+python realesrgan/train.py -opt options/finetune_realesrnet_x2plus_blur045-065.yml
+
+# HAT（HAT フォルダで）
+python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune_realesrgan_blur045-065.yml
+```
+
+- EDSR のコマンドは、`EDSR/NOTES_edsr_degradation.md` の mild の学習と同じ引数で、`--deg_yml`、`--log_dir`、`--output_path` だけを変えたものです。
+- 結果は `experiments/<yml の name>/` に保存されます（EDSR は `--log_dir` と `--output_path`）。推論は、`--model_path`（EDSR は `--weight_path`）をその重みにするだけです。
+- 学習中の val は mild と同じ bicubic の LR です。PSNR は mild と並べられます（`scripts/plot_val_psnr.py`）。
 
 ---
 
