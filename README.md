@@ -217,6 +217,32 @@ dataset/
 - **学習中の val の値:** bicubic は torch 版で、EDSR の学習中の val（cv2 版）とわずかに違う。学習中の値は推移を見る目安にして、3 モデルの比較は評価ノートブックで行う
 - **劣化を弱くした影響:** 評価の LR（bicubic）に近くなるので、3 モデルとも点数が上がりやすい。AI どうしの比較は公平になるが、Drizzle との比較では AI が実際より良く出やすい。卒論では限界として書く
 
+### Real-ESRNet 版（L1 だけ。`finetune_realesrnet_x2plus_mild.yml`）
+
+Real-ESRGAN が EDSR / HAT と違う結果になる原因が「GAN + perceptual 損失」かどうかを確かめるための学習です。
+上の mild と**劣化・学習画像・val・batch・gt_size・学習率・学習の長さ・初期重みは同じ**で、違うのは**損失が L1 だけ**（判別器・perceptual・GAN なし）という点だけです。
+モデルは `realesrgan/models/realesrnet_mild_model.py`（劣化は `realesrgan_mild_model.py` と同じ。JPEG なし、USM なし）です。
+
+手順（サーバーで実行）:
+
+1. 上の手順 1・2（`meta_info_high6.txt` と `lq_bicubic` の作成）を済ませておく。mild の GAN 版を学習した後ならすでにある
+2. 初期重み `RealESRGAN_x2plus.pth` が `experiments/pretrained_models/` にあることを確認する（判別器の `_netD.pth` は使わない）。x2 の Real-ESRNet 公式重みは配布されていないので、GAN 版と同じ重みから始める
+3. 学習する
+
+   ```bash
+   python realesrgan/train.py -opt options/finetune_realesrnet_x2plus_mild.yml
+   ```
+
+4. 重みは `experiments/finetune_RealESRNetx2plus_mild/models/` に保存される。推論は mild の GAN 版と同じで、`--model_path` をこのフォルダの重みにする
+
+   ```bash
+   python inference_realesrgan.py -n RealESRGAN_x2plus -i ./inputs --outscale 2 \
+     --model_path experiments/finetune_RealESRNetx2plus_mild/models/net_g_latest.pth \
+     --output ./result/RealESRNet_mild
+   ```
+
+注意: 初期重みは GAN で学習済みのものなので、「GAN を足す前の状態」から学習したことにはなりません。考察では、この点を書いてください。
+
 ---
 
 ## 学習の様子をグラフで見る
