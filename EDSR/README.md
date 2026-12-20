@@ -209,15 +209,15 @@ python EDSR/edsr_fine_tuning2.py \
 
 `--deg_yml` を差し替えて、`--output_path` を別の名前にします（mild の結果を上書きしないため）。
 
-**`blur045-065` は val を行いません。** val は bicubic 縮小で、mild 系の劣化で学習したモデルの良し悪しを測れないためです。そのため、下のコマンドには `--val_hr_dir` などがありません（`--log_dir` は val のログ専用なので、これも外してあります）。ONNX には最後の重みが書き出されます。
+`blur045-065` の val は、mild と同じ `--val_hr_dir ./dataset/val/gt --val_max_images 400` です。400 枚は、名前順に並べた中から等間隔に選ばれ（ランダムではない）、毎回同じ画像です。Real-ESRGAN・Real-ESRNet・HAT も、同じ 400 枚のファイル名リストを使います（作り方はリポジトリ直下の `README.md`）。
 
 ```bash
-python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --early_stop 0 --export_weights last --output_path ./EDSR/edsr_scale2_blur045-065.onnx
+python EDSR/edsr_fine_tuning_realesrgan.py --deg_yml ./EDSR/degradation_lunar_blur045-065.yml --weight_path ./EDSR/EDSR_x2.pt --hr_dir ./dataset/high6 --scale 2 --batch_size 16 --epochs 30 --lr 1e-5 --val_hr_dir ./dataset/val/gt --val_max_images 400 --early_stop 0 --export_weights last --log_dir ./EDSR/edsr_logs_blur045-065 --output_path ./EDSR/edsr_scale2_blur045-065.onnx
 ```
 
 途中の重みは `--save_every`（既定 10）ごとに `checkpoint_epoch<N>.pt` として、**実行したフォルダ**に保存されます。mild の学習を同じフォルダで回していたら上書きされるので、先に別の場所へ移してください。
 
-`blur055` は val ありで学習します。上のコマンドの `blur045-065` を `blur055` に置き換え、mild と同じ `--val_hr_dir ./dataset/val/gt --val_max_images 400 --log_dir ./EDSR/edsr_logs_blur055` を付けます。劣化の違いと理由は、リポジトリ直下の `README.md` の「ぼかしを弱めた劣化で学習し直す」にあります。
+`blur055` にするときは、名前の `blur045-065` を `blur055` に置き換えます。劣化の違いと理由は、リポジトリ直下の `README.md` の「ぼかしを弱めた劣化で学習し直す」にあります。
 
 ## val（過学習の確認）
 
